@@ -1,0 +1,25 @@
+name: Bug report
+description: Report a reproducible bug
+body:
+  - type: markdown
+    attributes:
+      value: "Do not report security vulnerabilities here. See SECURITY.md."
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include affected repository, commit SHA, expected vs. actual behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Minimal reproduction
+      description: Exact commands or code to reproduce.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, language/runtime version, hardware if relevant.

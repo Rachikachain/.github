@@ -1,0 +1,5 @@
+{
+  "name": "Rust CI",
+  "description": "Run cargo test --all on push and pull requests.",
+  "categories": ["continuous-integration", "Rust"]
+}
