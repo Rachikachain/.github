@@ -1,0 +1,10 @@
+name: Angular SSR CI
+
+on:
+  push:
+    branches: [$default-branch]
+  pull_request:
+
+jobs:
+  ci:
+    uses: Rachikachain/.github/.github/workflows/reusable-angular-ssr.yml@main

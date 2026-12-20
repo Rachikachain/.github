@@ -1,0 +1,51 @@
+name: Reusable Angular SSR CI
+
+on:
+  workflow_call:
+    inputs:
+      node_version:
+        required: false
+        type: string
+        default: "22"
+      base_href:
+        required: false
+        type: string
+        default: "/telemetry/"
+      test_glob:
+        required: false
+        type: string
+        default: "src/app/core/*.test.ts"
+      legacy_peer_deps:
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+          cache: "npm"
+      - name: Install dependencies
+        run: |
+          if [ "${{ inputs.legacy_peer_deps }}" = "true" ]; then
+            npm ci --no-audit --no-fund --legacy-peer-deps
+          else
+            npm ci --no-audit --no-fund
+          fi
+      - name: Run unit tests
+        run: npx --yes tsx --test ${{ inputs.test_glob }}
+      - name: Strict TypeScript check
+        run: npx tsc --noEmit -p tsconfig.app.json
+      - name: ESLint check
+        run: npm run lint
+      - name: Production SSR build
+        run: npm run build -- --configuration=production --base-href="${{ inputs.base_href }}"

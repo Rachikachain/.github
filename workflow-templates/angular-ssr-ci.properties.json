@@ -1,0 +1,5 @@
+{
+  "name": "Angular SSR CI (Rachikachain)",
+  "description": "Reusable Angular SSR test, typecheck, lint, and production build workflow.",
+  "categories": ["continuous-integration", "TypeScript", "Angular"]
+}

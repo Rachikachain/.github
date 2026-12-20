@@ -1,0 +1,69 @@
+name: Reusable Node.js CI
+
+on:
+  workflow_call:
+    inputs:
+      node_version:
+        description: "Node.js version"
+        required: false
+        type: string
+        default: "22"
+      install_cmd:
+        description: "Dependency install command"
+        required: false
+        type: string
+        default: "npm ci --no-audit --no-fund"
+      test_cmd:
+        description: "Test command"
+        required: false
+        type: string
+        default: "npm test"
+      check_cmd:
+        description: "Typecheck command (empty to skip)"
+        required: false
+        type: string
+        default: "npm run check"
+      lint_cmd:
+        description: "Lint command (empty to skip)"
+        required: false
+        type: string
+        default: ""
+      build_cmd:
+        description: "Build command (empty to skip)"
+        required: false
+        type: string
+        default: "npm run build"
+      working_directory:
+        description: "Subdirectory to run commands in"
+        required: false
+        type: string
+        default: "."
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_directory }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+      - name: Install dependencies
+        run: ${{ inputs.install_cmd }}
+      - name: Typecheck
+        if: inputs.check_cmd != ''
+        run: ${{ inputs.check_cmd }}
+      - name: Lint
+        if: inputs.lint_cmd != ''
+        run: ${{ inputs.lint_cmd }}
+      - name: Run tests
+        if: inputs.test_cmd != ''
+        run: ${{ inputs.test_cmd }}
+      - name: Build
+        if: inputs.build_cmd != ''
+        run: ${{ inputs.build_cmd }}

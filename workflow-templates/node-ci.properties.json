@@ -1,0 +1,5 @@
+{
+  "name": "Node.js CI (Rachikachain)",
+  "description": "Reusable Node.js 22 CI using Rachikachain/.github shared workflow.",
+  "categories": ["continuous-integration", "JavaScript", "TypeScript"]
+}
