@@ -1,0 +1,135 @@
+name: Reusable label-gated auto-merge
+
+# Never checks out PR code. Runs on pull_request_target / pull_request_review
+# (base-branch workflow) with a write token only for enabling GitHub auto-merge.
+# Requirements: label `automerge`, at least one approving review from a
+# write/maintain/admin collaborator other than the author, and no failed checks.
+# Branch protection (required checks + review) must be enabled on main.
+on:
+  workflow_call:
+    inputs:
+      label:
+        description: "Label required to enable auto-merge"
+        required: false
+        type: string
+        default: "automerge"
+      merge_method:
+        description: "SQUASH, MERGE, or REBASE"
+        required: false
+        type: string
+        default: "SQUASH"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  auto-merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event.pull_request &&
+      github.event.pull_request.state == 'open' &&
+      github.event.pull_request.draft == false
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const label = '${{ inputs.label }}';
+            const mergeMethod = '${{ inputs.merge_method }}';
+            const pr = context.payload.pull_request;
+            const { owner, repo } = context.repo;
+
+            const labels = (pr.labels || []).map((l) => l.name);
+            if (!labels.includes(label)) {
+              core.info(`PR #${pr.number} does not carry label '${label}'.`);
+              return;
+            }
+
+            // Require an APPROVED review from a collaborator with write access
+            // (never count the PR author's own review). Latest review per user wins.
+            const reviews = await github.paginate(github.rest.pulls.listReviews, {
+              owner,
+              repo,
+              pull_number: pr.number,
+              per_page: 100,
+            });
+            const latestByUser = new Map();
+            for (const review of reviews) {
+              if (review.user && review.state) latestByUser.set(review.user.login, review);
+            }
+            let approvedBy = null;
+            for (const [login, review] of latestByUser.entries()) {
+              if (review.state !== 'APPROVED' || login === pr.user.login) continue;
+              try {
+                const { data: perm } = await github.rest.repos.getCollaboratorPermissionLevel({
+                  owner,
+                  repo,
+                  username: login,
+                });
+                if (['admin', 'maintain', 'write'].includes(perm.permission)) {
+                  approvedBy = login;
+                  break;
+                }
+              } catch (err) {
+                core.info(`Could not verify collaborator permission for ${login}: ${err.message}`);
+              }
+            }
+            if (!approvedBy) {
+              core.info(`PR #${pr.number} has no approving write collaborator yet.`);
+              return;
+            }
+
+            // Do not enable auto-merge if the current head already has a failed check.
+            const sha = pr.head.sha;
+            const checkRuns = (
+              await github.rest.checks.listForRef({ owner, repo, ref: sha, per_page: 100 })
+            ).data.check_runs || [];
+            const failedChecks = checkRuns.filter(
+              (c) =>
+                c.status === 'completed' &&
+                !['success', 'neutral', 'skipped'].includes(c.conclusion),
+            );
+            const combined = await github.rest.repos.getCombinedStatusForRef({
+              owner,
+              repo,
+              ref: sha,
+            });
+            const failedStatuses = (combined.data.statuses || []).filter((s) =>
+              ['failure', 'error'].includes(s.state),
+            );
+            if (failedChecks.length || failedStatuses.length) {
+              core.info(`PR #${pr.number} has failed checks/statuses; not enabling auto-merge.`);
+              return;
+            }
+
+            const query = `
+              mutation EnableAutoMerge($pullRequestId: ID!, $mergeMethod: PullRequestMergeMethod!) {
+                enablePullRequestAutoMerge(input: {
+                  pullRequestId: $pullRequestId,
+                  mergeMethod: $mergeMethod
+                }) {
+                  pullRequest {
+                    number
+                    autoMergeRequest { enabledAt }
+                  }
+                }
+              }
+            `;
+            try {
+              const result = await github.graphql(query, {
+                pullRequestId: pr.node_id,
+                mergeMethod,
+              });
+              core.info(
+                `Auto-merge enabled for PR #${pr.number} (approved by ${approvedBy}) at ` +
+                  `${result.enablePullRequestAutoMerge.pullRequest.autoMergeRequest.enabledAt}.`,
+              );
+            } catch (err) {
+              // Already enabled is benign; surface anything else.
+              if (/already enabled/i.test(err.message || '')) {
+                core.info(`Auto-merge already enabled for PR #${pr.number}.`);
+              } else {
+                core.setFailed(`Failed to enable auto-merge for PR #${pr.number}: ${err.message}`);
+              }
+            }

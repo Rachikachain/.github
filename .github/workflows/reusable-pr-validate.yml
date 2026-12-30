@@ -1,0 +1,104 @@
+name: Reusable PR validation (untrusted-safe)
+
+# Called by public repositories on pull_request / push. It must stay safe for
+# code from forks: no repository secrets, read-only token, no push credentials.
+on:
+  workflow_call:
+    inputs:
+      node_version:
+        description: "Node.js version (empty to skip Node steps)"
+        required: false
+        type: string
+        default: "22"
+      working_directory:
+        description: "Directory for Node commands"
+        required: false
+        type: string
+        default: "."
+      install_cmd:
+        description: "Dependency install command"
+        required: false
+        type: string
+        default: "npm ci --no-audit --no-fund"
+      build_cmd:
+        description: "Build command (empty to skip)"
+        required: false
+        type: string
+        default: ""
+      typecheck_cmd:
+        description: "Typecheck command (empty to skip)"
+        required: false
+        type: string
+        default: ""
+      test_cmd:
+        description: "Test command (empty to skip)"
+        required: false
+        type: string
+        default: ""
+      pack_cmd:
+        description: "Package dry-run command (empty to skip)"
+        required: false
+        type: string
+        default: ""
+      python_version:
+        description: "Python version for syntax checks"
+        required: false
+        type: string
+        default: "3.12"
+      python_compile_paths:
+        description: "Paths for python -m compileall (empty to skip)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_directory }}
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        if: inputs.node_version != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+
+      - name: Install Node dependencies
+        if: inputs.node_version != '' && inputs.install_cmd != ''
+        run: ${{ inputs.install_cmd }}
+
+      - name: Build
+        if: inputs.build_cmd != ''
+        run: ${{ inputs.build_cmd }}
+
+      - name: Typecheck
+        if: inputs.typecheck_cmd != ''
+        run: ${{ inputs.typecheck_cmd }}
+
+      - name: Tests
+        if: inputs.test_cmd != ''
+        run: ${{ inputs.test_cmd }}
+
+      - name: Package dry-run
+        if: inputs.pack_cmd != ''
+        run: ${{ inputs.pack_cmd }}
+
+      - name: Set up Python
+        if: inputs.python_compile_paths != ''
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python_version }}
+
+      - name: Python syntax check
+        if: inputs.python_compile_paths != ''
+        run: python -m compileall -q ${{ inputs.python_compile_paths }}
